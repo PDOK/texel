@@ -55,22 +55,21 @@ func (t Table) selectByFIDsSQL(batchSize int) string {
 	return `SELECT ` + strings.Join(csql, `,`) + ` FROM "` + t.Name + `" WHERE ` + fidColumn + ` IN (` + placeholders + `)`
 }
 
+// Helper that transforms SQL data into Vectortile data. Go reads SQL data as
+// the actual type, not the declared type of the column. Therefore, we need to
+// clean each value separately. Vectortiles do not have support for binary data
+// and DateTime; these are dropped and stringified, respectively. We fail on
+// unknown data, but I am not sure that is even possible. Other data is passed
+// on without change.
 func cleanData(v any) (any, bool) {
 	switch v := v.(type) {
-	case []uint8:
-		asBytes := make([]byte, len(v))
-		copy(asBytes, v)
-		return v, true
-	case int64:
-		return v, true
-	case float64:
+	case []byte, nil:
+		// MVT has no binary attribute type; treat BLOB values as absent.
+		return nil, true
+	case int64, float64, string, bool:
 		return v, true
 	case time.Time:
 		return v.Format(time.RFC3339), true
-	case string:
-		return v, true
-	case nil:
-		return nil, true
 	default:
 		return nil, false
 	}
