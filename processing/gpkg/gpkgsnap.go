@@ -205,6 +205,23 @@ func (target *TargetGeopackage) WriteFeatures(inFeatures <-chan processing.Featu
 			features = nil
 		}
 	}
+
+	// Creating index at end of workflow allows for faster index creation (bulk)
+	if target.EncodeTiles {
+		if err := target.createEncodedTileIndex(); err != nil {
+			log.Fatalf("Could not create encoded tile index: %s", err)
+		}
+	}
+}
+
+func (target *TargetGeopackage) createEncodedTileIndex() error {
+	tableName := target.Table.EncodedName()
+	query := fmt.Sprintf(
+		`CREATE INDEX IF NOT EXISTS "%s_tile_idx" ON "%s" (tile_z, tile_x, tile_y)`,
+		tableName, tableName,
+	)
+	_, err := target.handle.Exec(query)
+	return err
 }
 
 // Write snapped features to table
@@ -289,7 +306,9 @@ func (target *TargetGeopackage) writeEncodedFeatures(encFeature []processing.Fea
 	}
 
 	stmt.Close()
-	_ = tx.Commit()
+	if err := tx.Commit(); err != nil {
+		log.Fatalf("Could not commit encoded features: %s", err)
+	}
 }
 
 // createSQL creates a CREATE statement on the given table and column information
